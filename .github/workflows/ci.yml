@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [swen3rest, ocr-worker]
+        module: [swen3rest, ocr-worker, genai-worker]
     defaults:
       run:
         working-directory: ${{ matrix.module }}
@@ -50,4 +50,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose build swen3rest swen3ui ocr-worker
+      - run: cp .env.example .env
+      - run: docker compose build swen3rest swen3ui ocr-worker genai-worker

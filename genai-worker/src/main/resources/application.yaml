@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: genai-worker
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+    listener:
+      simple:
+        # temporary Gemini failures (429, 5xx, timeout) are retried 3 times, 5s then 10s apart
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 5s
+          multiplier: 2.0
+
+app:
+  rabbitmq:
+    ocr-completed-exchange: document.ocr-completed   # published by ocr-worker
+    genai-queue: genai.queue                         # this service's queue on that exchange
+    summary-queue: summary.queue                     # results for swen3rest
+  gemini:
+    api-key: ${GEMINI_API_KEY:}                      # from .env via docker compose; never commit a real key
+    model: ${GEMINI_MODEL:gemini-2.5-flash}
+    base-url: https://generativelanguage.googleapis.com/v1beta
+    max-input-chars: 30000                           # longer OCR texts are cut to stay within the token limit
+    timeout-seconds: 30

@@ -140,7 +140,7 @@ docker compose up --build
 ```
 
 - UI: http://localhost
-- REST API: http://localhost:8081/api/documents
+- REST API: http://localhost:8080/api/documents
 - RabbitMQ management UI: http://localhost:15672 (guest / guest)
 - Worker output: `docker logs swen3-ocr-worker`
 

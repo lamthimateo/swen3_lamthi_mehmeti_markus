@@ -20,6 +20,7 @@ app:
   rabbitmq:
     ocr-queue: ocr.queue        # jobs from swen3rest
     index-queue: index.queue    # OCR result -> indexing step (internal to this service)
+    ocr-completed-exchange: document.ocr-completed  # OCR results go here, every interested service binds its own queue
   minio:
     endpoint: http://localhost:9000
     access-key: minioadmin

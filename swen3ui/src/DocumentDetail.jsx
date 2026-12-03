@@ -4,6 +4,13 @@ import "./DocumentDetail.css";
 
 const MAX_LABEL_NAME_LENGTH = 50;
 
+const STATUS_TEXT = {
+  UPLOADED: "Uploaded, text recognition pending",
+  OCR_DONE: "Text recognised, summary pending",
+  SUMMARIZED: "Summary created",
+  FAILED: "Summary failed",
+};
+
 export default function DocumentDetail() {
   const documentId = window.location.pathname.split("/").pop();
   const [document, setDocument] = useState(null);
@@ -244,8 +251,8 @@ export default function DocumentDetail() {
       {/* Document Info */}
       <div className="document-info">
         <div className="info-field">
-          <label>ID:</label>
-          <span>{document.id}</span>
+          <label>Status:</label>
+          <span>{STATUS_TEXT[document.processingStatus] ?? document.processingStatus}</span>
         </div>
         <div className="info-field">
           <label>Upload Date:</label>

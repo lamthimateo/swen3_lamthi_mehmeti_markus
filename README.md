@@ -43,7 +43,7 @@ The first start downloads images and builds three services, so it takes a few mi
 | Service | URL / port | Notes |
 | --- | --- | --- |
 | Web UI | http://localhost | |
-| REST API | http://localhost:8081/api/documents | |
+| REST API | http://localhost:8080/api/documents | |
 | RabbitMQ management | http://localhost:15672 | login `guest` / `guest` |
 | MinIO console | http://localhost:9001 | login `minioadmin` / `minioadmin` |
 | MinIO API | 9000 | |

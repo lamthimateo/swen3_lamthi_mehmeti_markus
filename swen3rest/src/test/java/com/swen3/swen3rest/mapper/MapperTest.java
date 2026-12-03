@@ -7,6 +7,8 @@ import com.swen3.swen3rest.dto.LabelDto;
 import com.swen3.swen3rest.entity.Document;
 import com.swen3.swen3rest.entity.DocumentLabel;
 import com.swen3.swen3rest.entity.Label;
+import com.swen3.swen3rest.entity.ProcessingStatus;
+
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
@@ -26,10 +28,10 @@ class MapperTest {
     @Test
     void documentMapperCopiesEveryField() {
         LocalDateTime uploaded = LocalDateTime.of(2026, 10, 1, 12, 0);
-        Document document = new Document(1L, "invoice.pdf", uploaded, "Total: 42 EUR", "An invoice", "docs/1.pdf");
+        Document document = new Document(1L, "invoice.pdf", uploaded, "Total: 42 EUR", "An invoice", "docs/1.pdf", ProcessingStatus.UPLOADED);
 
         assertThat(documentMapper.toDto(document)).isEqualTo(
-                new DocumentDto(1L, "invoice.pdf", uploaded, "Total: 42 EUR", "An invoice", "docs/1.pdf"));
+                new DocumentDto(1L, "invoice.pdf", uploaded, "Total: 42 EUR", "An invoice", "docs/1.pdf", ProcessingStatus.UPLOADED));
     }
 
     @Test

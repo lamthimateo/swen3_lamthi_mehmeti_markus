@@ -47,5 +47,9 @@ public class Document {
     @Column(columnDefinition = "TEXT")       // TEXT for the same reason — summaries can exceed 255 chars
     private String summary;                  // AI-generated summary; null until Sprint 5 runs
 
-    private String storagePath;              // MinIO object key/path; null until the file is actually stored
+    private String storagePath;
+    
+    @Enumerated(EnumType.STRING)             // stored as text, so reordering the enum cannot corrupt data
+    @Column(nullable = false)
+    private ProcessingStatus processingStatus = ProcessingStatus.UPLOADED;              // MinIO object key/path; null until the file is actually stored
 }
