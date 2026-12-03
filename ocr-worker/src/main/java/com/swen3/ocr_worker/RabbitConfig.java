@@ -29,7 +29,7 @@ public class RabbitConfig {
         return new Queue(name, true);   // durable
     }
 
-        /** OCR results are published here once; indexing, GenAI and swen3rest each bind their own queue. */
+    /** OCR results are published here once; indexing, GenAI and swen3rest each bind their own queue. */
     @Bean
     public FanoutExchange ocrCompletedExchange(@Value("${app.rabbitmq.ocr-completed-exchange}") String name) {
         return new FanoutExchange(name, true, false);   // durable, not auto-delete
