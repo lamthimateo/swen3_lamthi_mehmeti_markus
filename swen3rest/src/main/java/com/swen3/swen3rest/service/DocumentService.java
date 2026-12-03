@@ -39,4 +39,10 @@ public interface DocumentService {
 
     /** Deletes the document with its label links and its stored file. @throws NotFoundException if it does not exist */
     void delete(Long id);
+
+        /** Stores the OCR text; a result for a document that was deleted in the meantime is ignored. */
+    void storeOcrResult(Long id, String ocrText);
+
+    /** Stores the summary (success) or marks the document as FAILED; unknown documents are ignored. */
+    void storeSummary(Long id, String summary, boolean success);
 }

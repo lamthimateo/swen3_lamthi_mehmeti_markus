@@ -2,6 +2,7 @@ package com.swen3.swen3rest.controller;
 
 import com.swen3.swen3rest.dto.DocumentDto;
 import com.swen3.swen3rest.dto.PageResponse;
+import com.swen3.swen3rest.entity.ProcessingStatus;
 import com.swen3.swen3rest.search.SearchUnavailableException;
 import com.swen3.swen3rest.service.DocumentService;
 import com.swen3.swen3rest.service.exception.InvalidRequestException;
@@ -56,7 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class DocumentControllerTest {
 
     private static final DocumentDto INVOICE =
-            new DocumentDto(7L, "invoice.pdf", LocalDateTime.of(2026, 10, 1, 12, 0), null, null, null);
+            new DocumentDto(7L, "invoice.pdf", LocalDateTime.of(2026, 10, 1, 12, 0), null, null, null, ProcessingStatus.UPLOADED);
 
     @Autowired
     private MockMvc mockMvc;

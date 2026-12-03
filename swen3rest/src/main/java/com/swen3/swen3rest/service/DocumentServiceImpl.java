@@ -3,6 +3,7 @@ package com.swen3.swen3rest.service;
 import com.swen3.swen3rest.dto.DocumentDto;
 import com.swen3.swen3rest.dto.PageResponse;
 import com.swen3.swen3rest.entity.Document;
+import com.swen3.swen3rest.entity.ProcessingStatus;
 import com.swen3.swen3rest.mapper.DocumentMapper;
 import com.swen3.swen3rest.messaging.OcrJobPublisher;
 import com.swen3.swen3rest.repository.DocumentLabelRepository;
@@ -138,6 +139,34 @@ public class DocumentServiceImpl implements DocumentService {
         log.info("Deleted document {} and its label links", id);
     }
 
+    @Override
+    @Transactional   // managed entity: changes are written on commit
+    public void storeOcrResult(Long id, String ocrText) {
+        documentRepository.findById(id).ifPresentOrElse(document -> {
+            document.setOcrText(ocrText);
+            // the summary may already be there if genai-worker was faster than this queue
+            if (document.getProcessingStatus() == ProcessingStatus.UPLOADED) {
+                document.setProcessingStatus(ProcessingStatus.OCR_DONE);
+            }
+            log.info("Stored OCR text for document {} ({} characters)", id, ocrText == null ? 0 : ocrText.length());
+        }, () -> log.warn("OCR result for unknown document {} ignored (deleted in the meantime?)", id));
+    }
+
+    @Override
+    @Transactional
+    public void storeSummary(Long id, String summary, boolean success) {
+        documentRepository.findById(id).ifPresentOrElse(document -> {
+            if (success) {
+                document.setSummary(summary);
+                document.setProcessingStatus(ProcessingStatus.SUMMARIZED);
+                log.info("Stored summary for document {}", id);
+            } else {
+                document.setProcessingStatus(ProcessingStatus.FAILED);
+                log.warn("Summary for document {} failed", id);
+            }
+        }, () -> log.warn("Summary for unknown document {} ignored (deleted in the meantime?)", id));
+    }
+    
     private static NotFoundException documentNotFound(Long id) {
         return new NotFoundException("document " + id + " not found");
     }

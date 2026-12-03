@@ -26,7 +26,13 @@ spring:
     port: 5672
     username: guest
     password: guest
-
+    listener:
+      simple:
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 2s
+          multiplier: 2.0
 app:
   cors:
     # origins (scheme://host:port) allowed to call /api/** from a browser, comma-separated
@@ -34,6 +40,9 @@ app:
     allowed-origins: http://localhost,http://localhost:5173
   rabbitmq:
     ocr-queue: ocr.queue
+    ocr-completed-exchange: document.ocr-completed
+    ocr-result-queue: ocr-result.queue
+    summary-queue: summary.queue
   minio:
     endpoint: http://localhost:9000
     access-key: minioadmin

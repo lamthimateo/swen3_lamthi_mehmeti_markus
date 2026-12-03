@@ -3,6 +3,7 @@ package com.swen3.swen3rest.service;
 import com.swen3.swen3rest.dto.DocumentDto;
 import com.swen3.swen3rest.dto.PageResponse;
 import com.swen3.swen3rest.entity.Document;
+import com.swen3.swen3rest.entity.ProcessingStatus;
 import com.swen3.swen3rest.mapper.DocumentMapperImpl;
 import com.swen3.swen3rest.messaging.OcrJobPublisher;
 import com.swen3.swen3rest.repository.DocumentLabelRepository;
@@ -266,6 +267,48 @@ class DocumentServiceImplTest {
         when(searchClient.findDocumentIds("hello", 50)).thenThrow(down);
 
         assertThatThrownBy(() -> documentService.search("hello")).isSameAs(down);
+    }
+
+        @Test
+    void storeOcrResult_setsTextAndStatus() {
+        Document doc = new Document();
+        doc.setId(3L);
+        when(documentRepository.findById(3L)).thenReturn(Optional.of(doc));
+
+        documentService.storeOcrResult(3L, "Hello");
+
+        assertThat(doc.getOcrText()).isEqualTo("Hello");
+        assertThat(doc.getProcessingStatus()).isEqualTo(ProcessingStatus.OCR_DONE);
+    }
+
+    @Test
+    void storeSummary_success_setsSummaryAndStatus() {
+        Document doc = new Document();
+        doc.setId(4L);
+        when(documentRepository.findById(4L)).thenReturn(Optional.of(doc));
+
+        documentService.storeSummary(4L, "Short summary", true);
+
+        assertThat(doc.getSummary()).isEqualTo("Short summary");
+        assertThat(doc.getProcessingStatus()).isEqualTo(ProcessingStatus.SUMMARIZED);
+    }
+
+    @Test
+    void storeSummary_failure_marksFailed() {
+        Document doc = new Document();
+        when(documentRepository.findById(5L)).thenReturn(Optional.of(doc));
+
+        documentService.storeSummary(5L, null, false);
+
+        assertThat(doc.getSummary()).isNull();
+        assertThat(doc.getProcessingStatus()).isEqualTo(ProcessingStatus.FAILED);
+    }
+
+    @Test
+    void storeSummary_unknownDocument_isIgnored() {
+        when(documentRepository.findById(99L)).thenReturn(Optional.empty());
+
+        documentService.storeSummary(99L, "x", true);
     }
 
     private static Document document(Long id, String filename) {
