@@ -20,7 +20,7 @@ services:
       context: ./swen3rest
     container_name: swen3rest
     ports:
-      - "8081:8081"
+      - "8080:8081"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/swen3db
       SPRING_DATASOURCE_USERNAME: postgres

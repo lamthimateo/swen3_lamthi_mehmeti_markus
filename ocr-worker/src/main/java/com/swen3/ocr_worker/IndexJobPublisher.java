@@ -6,23 +6,24 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** Sends the OCR result to the indexing queue. */
+/** Publishes the OCR result to the ocr-completed exchange. */
 @Component
 public class IndexJobPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(IndexJobPublisher.class);
 
     private final RabbitTemplate rabbitTemplate;
-    private final String queueName;
+    private final String exchangeName;
 
-    public IndexJobPublisher(RabbitTemplate rabbitTemplate, @Value("${app.rabbitmq.index-queue}") String queueName) {
+    public IndexJobPublisher(RabbitTemplate rabbitTemplate,
+                             @Value("${app.rabbitmq.ocr-completed-exchange}") String exchangeName) {
         this.rabbitTemplate = rabbitTemplate;
-        this.queueName = queueName;
+        this.exchangeName = exchangeName;
     }
 
     public void publish(IndexJobMessage message) {
-        // default exchange: the routing key is the queue name
-        rabbitTemplate.convertAndSend(queueName, message);
-        log.info("Published index job for document {} to queue '{}'", message.documentId(), queueName);
+        // fanout exchange: the routing key is ignored, every bound queue gets a copy
+        rabbitTemplate.convertAndSend(exchangeName, "", message);
+        log.info("Published OCR result for document {} to exchange '{}'", message.documentId(), exchangeName);
     }
 }

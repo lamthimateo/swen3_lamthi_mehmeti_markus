@@ -192,3 +192,6 @@ docs
 
 *.patch
 # End of https://www.toptal.com/developers/gitignore/api/java,maven,intellij,macos
+
+# local secrets (Gemini API key)
+.env
