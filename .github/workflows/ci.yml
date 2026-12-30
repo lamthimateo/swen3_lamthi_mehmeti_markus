@@ -26,6 +26,19 @@ jobs:
           cache: maven
       - run: chmod +x mvnw
       - run: ./mvnw -B verify
+      - name: Coverage summary
+        if: always()
+        run: |
+          csv=target/site/jacoco/jacoco.csv
+          if [ -f "$csv" ]; then
+            awk -F, 'NR>1 {missed+=$4; covered+=$5} END {printf "Instruction coverage of ${{ matrix.module }}: %.1f%%\n", 100*covered/(missed+covered)}' "$csv" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-${{ matrix.module }}
+          path: ${{ matrix.module }}/target/site/jacoco
+          if-no-files-found: ignore
 
   ui:
     name: swen3ui (lint + build)
