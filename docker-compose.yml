@@ -112,6 +112,24 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  batch-service:
+    build:
+      context: ./batch-service
+    container_name: swen3-batch-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/swen3db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      # schedule, folders and file pattern are configurable; default is every day at 01:00
+      APP_BATCH_CRON: "${BATCH_CRON:-0 0 1 * * *}"
+      APP_BATCH_RUN_ON_STARTUP: "${BATCH_RUN_ON_STARTUP:-false}"
+    volumes:
+      - ./batch-data:/app/batch-data   # input/, archive/ and error/ folders
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
   rabbitmq:
     image: rabbitmq:4-management
     container_name: swen3-rabbitmq

@@ -12,6 +12,9 @@ The system lets users upload documents, browse them in a paginated list, label t
 | Message broker       | RabbitMQ 4                                                           |
 | Background worker    | Spring Boot (AMQP listeners), Ghostscript + Tesseract                |
 | File storage, search | MinIO (original PDFs), Elasticsearch (OCR text)                      |
+| Summaries            | `genai-worker` calls Google Gemini; `swen3rest` stores the summary    |
+| Batch processing     | `batch-service` (Spring scheduling, XML validated with an XSD)        |
+| Integration test     | `integration-tests` (JUnit 5, Failsafe) against the running stack      |
 | Deployment           | Docker Compose                                                       |
 
 On upload, the API stores the file in MinIO, saves the document row and publishes a job message to RabbitMQ in one transaction; the worker consumes the message asynchronously. The search endpoint reads the text index the worker fills. The `docker-compose.yml` starts every service together.
@@ -45,7 +48,9 @@ Open point: the job is published before the transaction commits. If RabbitMQ is 
 
 Upload flow: `DocumentController.upload` validates the file with the custom `@NotEmptyFile` constraint, calls `DocumentService.upload`, which saves the `Document`, publishes an `OcrJobMessage` and returns a `DocumentDto`; the controller answers `201 Created` with a `Location` header. The service saves the row (the id is needed for the file name), stores the file in MinIO under `<documentId>/<filename>` in the bucket `documents` (created on first use) and queues the OCR job; if storing or queueing fails, the row is rolled back and a stored file is removed again. Deleting a document also removes its file.
 
-Search: `GET /api/documents/search?q=term` asks Elasticsearch (`multi_match` over the OCR text and the filename), then loads the matching rows from the database. Hits whose document was deleted since are dropped, so the database stays the source of truth. A blank term returns 400.
+Search: `GET /api/documents/search?q=term` asks Elasticsearch (`multi_match` over the OCR text and the filename, with `fuzziness: AUTO` so typos still match), then loads the matching rows from the database. Hits whose document was deleted since are dropped, so the database stays the source of truth. A blank term returns 400.
+
+Update: `PUT /api/documents/{id}` with `{"filename": ...}` renames a document. The request record validates the name (not blank, at most 255 characters), the service changes the row and then updates the filename in the search index; if Elasticsearch is down the rename still succeeds and a warning is logged, because the database is the source of truth. The file in MinIO keeps its key.
 
 Errors: services throw `NotFoundException`, `ConflictException` and `InvalidRequestException`; an unreachable MinIO or Elasticsearch becomes `503 Service Unavailable` without internal details; one `@RestControllerAdvice` (`ApiExceptionHandler`) maps them and validation failures to 404, 409 and 400 as RFC 9457 problem details and logs every error response in one place.
 
@@ -60,6 +65,16 @@ The service layer, the exception handler and the OCR job publisher write log mes
 
 A failing message is retried three times with a growing delay, then rejected without requeue and dropped with an error log. Missing files and OCR errors are rejected at once because retrying cannot fix them. Its Jackson dependency is explicit because the AMQP starter does not bring one.
 
+**batch-service** has no web server. `BatchJob` runs on a cron schedule (default every day at 01:00 in `Europe/Vienna`, set with `app.batch.cron`), lists the files matching `app.batch.file-pattern` in the input folder and processes each one: `AccessLogParser` validates it against `access-log.xsd` (using a parser with DTDs and external entities switched off, because the files come from other systems) and reads it with StAX; `AccessLogImportService` stores a `BatchImport` row and its `AccessLogEntry` rows in one transaction; `FileArchiver` then moves the file to the archive folder (or deletes it). Invalid files are moved to the error folder. A SHA-256 checksum with a unique constraint makes the import idempotent, so the same content is never stored twice, also when two instances race. A database failure leaves the file in the input folder for the next run. Files younger than `app.batch.min-file-age` are skipped because they may still be written.
+
+| Decision | Why | Trade-off |
+| --- | --- | --- |
+| Separate module and container | A batch job has its own schedule and failure modes and should not run inside the REST API | One more image to build |
+| XSD validation before import | Bad data from outside never reaches the database; errors name the offending value | Format changes need a schema change |
+| One transaction per file | A file is imported completely or not at all | Very large files are held in memory |
+| Checksum instead of file name for duplicates | Re-sent or renamed files are recognised | A corrected file with a single changed byte is imported again |
+| `documentId` is a plain number, no foreign key | The log may mention documents that were deleted since | No referential integrity |
+
 **Infrastructure** in `docker-compose.yml`:
 
 | Service       | Port        | Role                               |
@@ -68,6 +83,7 @@ A failing message is retried three times with a growing delay, then rejected wit
 | rabbitmq      | 5672, 15672 | Queue; management UI on 15672      |
 | minio         | 9000, 9001  | Object storage for the PDFs        |
 | elasticsearch | 9200        | Full-text index of the OCR text    |
+| batch-service | none        | Works on `./batch-data` (input, archive, error), writes to PostgreSQL |
 
 The `swen3rest` and `ocr-worker` containers wait for RabbitMQ's healthcheck before starting; `swen3rest` also waits for PostgreSQL and starts after MinIO, and `ocr-worker` waits for Elasticsearch. The worker image installs Ghostscript and Tesseract (English and German language packs).
 
@@ -92,7 +108,9 @@ Messaging tests, and what is still planned:
 - Covered: `OcrJobPublisherTest` checks the queue name and payload sent to `RabbitTemplate`, and that a failure is logged and rethrown when the broker is unreachable. No broker is needed.
 - Covered: upload cases: a saved upload publishes one job, and an empty file returns 400 and publishes nothing.
 - Covered: `OcrMessageListenerTest`, `IndexMessageListenerTest`, `TesseractOcrEngineTest`, `ElasticsearchDocumentIndexerTest` and `MinioDocumentStorageTest` in `ocr-worker`: the happy path, permanent failures rejected without requeue, temporary failures propagated for retry, cleanup of temporary files, page order, JSON escaping. Ghostscript and Tesseract are replaced by a fake `CommandRunner`, Elasticsearch by a local HTTP server, MinIO by a mock.
-- Planned: an end-to-end test of upload to queue to worker, for example with Testcontainers.
+- Coverage: JaCoCo runs in every module; CI prints the instruction coverage per module and keeps the HTML reports as artifacts.
+- Covered: `AccessLogParserTest`, `FileArchiverTest`, `BatchJobTest`, `BatchJobFailureTest` and `AccessLogRepositoryTest` in `batch-service`: valid and invalid XML (wrong action, missing time zone, wrong namespace, truncated file, external entity), archive, error and duplicate handling, skipping of files that were just modified, deletion mode, and database failures. They use temporary folders and in-memory H2.
+- Covered: `integration-tests` runs against the real stack (`docker compose -f docker-compose.yml -f docker-compose.it.yml up -d --build --wait`, then `./mvnw verify` in `integration-tests`). `DocumentPipelineIT` uploads `HelloWorld.pdf`, waits for OCR and search, and deletes it; `BatchImportIT` drops XML files into the batch folder and checks the database and the archive and error folders. The override file only makes the batch service check its folder every 5 seconds. The test polls with a timeout instead of sleeping a fixed time.
 
 Manual end-to-end check: upload a file in the UI, then read `docker logs swen3-ocr-worker` for the line `Received OCR job: documentId=…`.
 
@@ -100,12 +118,12 @@ Manual end-to-end check: upload a file in the UI, then read `docker logs swen3-o
 
 Work happens on branches and reaches `main` through pull requests. The repository history shows this, for example pull request #3 merging `chore/cleanup-duplicates`, and feature work is done on separate branches.
 
-| Area           | Current state                                                                                                                  | To complete                                                                                              |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| GitFlow        | `main` plus feature and chore branches, merged by pull request                                                                 | Name the branch types the team uses (`feature/`, `chore/`, `fix/`) and whether a `develop` branch exists |
-| Issue tracking | Notion workspace with a sprint tracker, a task breakdown per person and a checklist per sprint                                 | Keep the sprint tracker statuses current and link the Notion page                                        |
-| CI/CD          | GitHub Actions runs on pull requests and pushes: tests for both Maven services, UI lint and build, then the Docker image build | Add a status badge to the README and require the checks on `main`                                        |
-| Linting        | ESLint runs in the pipeline                                                                                                    | Fix the two missing-dependency warnings in the React hooks                                               |
+| Area           | State                                                                                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GitFlow        | `main` plus `feature/...` and `chore/...` branches (for example `feature/sprint4`, `feature/genai-pipeline`, `feature/mobile-app`), merged by pull request; no `develop` branch |
+| Issue tracking | Notion workspace with a sprint tracker, a task breakdown per person and a checklist per sprint                                                                |
+| CI/CD          | GitHub Actions on every push and pull request: tests and coverage of all four Maven services, UI lint and build, Docker image build, then the integration tests against the whole stack. Status badge in the README |
+| Linting        | ESLint runs in the pipeline; five `react-hooks` warnings in the UI are known and do not fail the build                                                         |
 
 Commit messages are short and imperative, for example "Remove duplicate CSS, config and unused files".
 
@@ -144,4 +162,6 @@ docker compose up --build
 - RabbitMQ management UI: http://localhost:15672 (guest / guest)
 - Worker output: `docker logs swen3-ocr-worker`
 
-Links still to add: issue board, CI run, architecture diagram source.
+CI runs: [GitHub Actions](https://github.com/lamthimateo/swen3_lamthi_mehmeti_markus/actions)
+
+Architecture diagram: `documentation/architecture-diagram.png` (generated by `documentation/architecture-diagram.py`).

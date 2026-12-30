@@ -2,6 +2,7 @@ package com.swen3.swen3rest.service;
 
 import com.swen3.swen3rest.dto.DocumentDto;
 import com.swen3.swen3rest.dto.PageResponse;
+import com.swen3.swen3rest.dto.UpdateDocumentRequest;
 import com.swen3.swen3rest.entity.Document;
 import com.swen3.swen3rest.entity.ProcessingStatus;
 import com.swen3.swen3rest.mapper.DocumentMapper;
@@ -10,6 +11,7 @@ import com.swen3.swen3rest.repository.DocumentLabelRepository;
 import com.swen3.swen3rest.repository.DocumentRepository;
 import com.swen3.swen3rest.service.exception.InvalidRequestException;
 import com.swen3.swen3rest.search.DocumentSearchClient;
+import com.swen3.swen3rest.search.SearchUnavailableException;
 import com.swen3.swen3rest.service.exception.NotFoundException;
 import com.swen3.swen3rest.storage.FileStorage;
 import org.slf4j.Logger;
@@ -103,6 +105,21 @@ public class DocumentServiceImpl implements DocumentService {
         return documentRepository.findById(id)
                 .map(documentMapper::toDto)
                 .orElseThrow(() -> documentNotFound(id));
+    }
+
+    @Override
+    @Transactional
+    public DocumentDto update(Long id, UpdateDocumentRequest request) {
+        Document document = documentRepository.findById(id).orElseThrow(() -> documentNotFound(id));
+        document.setFilename(request.filename());   // managed entity: written when the transaction commits
+        log.info("Renamed document {} to '{}'", id, request.filename());
+        try {
+            searchClient.updateFilename(id, request.filename());
+        } catch (SearchUnavailableException e) {
+            // the database is the source of truth; the index catches up the next time the document is indexed
+            log.warn("Document {} was renamed, but the search index could not be updated: {}", id, e.getMessage());
+        }
+        return documentMapper.toDto(document);
     }
 
     @Override

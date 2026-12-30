@@ -2,8 +2,10 @@ package com.swen3.swen3rest.controller;
 
 import com.swen3.swen3rest.dto.DocumentDto;
 import com.swen3.swen3rest.dto.PageResponse;
+import com.swen3.swen3rest.dto.UpdateDocumentRequest;
 import com.swen3.swen3rest.service.DocumentService;
 import com.swen3.swen3rest.validation.NotEmptyFile;
+import jakarta.validation.Valid;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -60,6 +62,11 @@ public class DocumentController {
     @GetMapping("/{id}")
     public DocumentDto get(@PathVariable Long id) {
         return documentService.findById(id);
+    }
+
+    @PutMapping("/{id}")
+    public DocumentDto update(@PathVariable Long id, @Valid @RequestBody UpdateDocumentRequest request) {
+        return documentService.update(id, request);
     }
 
     @DeleteMapping("/{id}")

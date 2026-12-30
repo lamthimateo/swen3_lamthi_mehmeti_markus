@@ -3,6 +3,7 @@ import { errorMessage, log } from "./api";
 import "./DocumentDetail.css";
 
 const MAX_LABEL_NAME_LENGTH = 50;
+const MAX_FILENAME_LENGTH = 255;
 
 const STATUS_TEXT = {
   UPLOADED: "Uploaded, text recognition pending",
@@ -29,6 +30,12 @@ export default function DocumentDetail() {
   const [newLabelName, setNewLabelName] = useState("");
   const [creatingLabel, setCreatingLabel] = useState(false);
   const [createError, setCreateError] = useState(null);
+
+  // rename form (the PUT endpoint changes the filename shown to users and used by the search)
+  const [renaming, setRenaming] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [savingName, setSavingName] = useState(false);
+  const [renameError, setRenameError] = useState(null);
 
   // Fetch document details
   const fetchDocument = async () => {
@@ -105,6 +112,51 @@ export default function DocumentDetail() {
   const nameValidationError = newLabelName
     ? validateLabelName(newLabelName)
     : null;
+
+  const validateFilename = (value) => {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      return "File name is required";
+    }
+    if (trimmed.length > MAX_FILENAME_LENGTH) {
+      return `File name must be ${MAX_FILENAME_LENGTH} characters or fewer`;
+    }
+    return null;
+  };
+
+  const startRename = () => {
+    setNewName(document.filename);
+    setRenameError(null);
+    setRenaming(true);
+  };
+
+  const handleRename = async (e) => {
+    e.preventDefault();
+    const validationError = validateFilename(newName);
+    if (validationError) {
+      setRenameError(validationError);
+      return;
+    }
+    setSavingName(true);
+    setRenameError(null);
+    try {
+      const response = await fetch(`/api/documents/${documentId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename: newName.trim() }),
+      });
+      if (!response.ok) {
+        throw new Error(await errorMessage(response, "Could not rename the document"));
+      }
+      setDocument(await response.json());
+      setRenaming(false);
+    } catch (err) {
+      log.error(`renaming document ${documentId} failed`, err);
+      setRenameError(err.message);
+    } finally {
+      setSavingName(false);
+    }
+  };
 
   // Create a brand new label
   const handleCreateLabel = async (e) => {
@@ -243,7 +295,38 @@ export default function DocumentDetail() {
         <button onClick={goBack} className="btn btn-secondary">
           ← Back
         </button>
-        <h1>{document.filename}</h1>
+        {renaming ? (
+          <form className="rename-form" onSubmit={handleRename} noValidate>
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              maxLength={MAX_FILENAME_LENGTH}
+              aria-label="File name"
+              aria-invalid={Boolean(renameError)}
+              autoFocus
+            />
+            <button type="submit" className="btn btn-primary" disabled={savingName}>
+              {savingName ? "Saving..." : "Save"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setRenaming(false)}
+              disabled={savingName}
+            >
+              Cancel
+            </button>
+            {renameError && <div className="error-message">{renameError}</div>}
+          </form>
+        ) : (
+          <>
+            <h1>{document.filename}</h1>
+            <button onClick={startRename} className="btn btn-secondary">
+              Rename
+            </button>
+          </>
+        )}
       </header>
 
       {error && <div className="error-message">{error}</div>}

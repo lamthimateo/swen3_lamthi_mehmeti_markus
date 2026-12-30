@@ -298,3 +298,21 @@
     margin-top: 0.5rem;
   }
 }
+
+.rename-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  flex: 1;
+}
+
+.rename-form input {
+  flex: 1;
+  min-width: 12rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.rename-form input[aria-invalid="true"] {
+  border-color: #d33;
+}

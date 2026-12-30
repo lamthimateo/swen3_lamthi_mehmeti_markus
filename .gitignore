@@ -195,3 +195,8 @@ docs
 
 # local secrets (Gemini API key)
 .env
+### batch-service: files dropped into / moved out of the batch folders (the folders themselves are kept) ###
+batch-data/input/*
+batch-data/archive/*
+batch-data/error/*
+!batch-data/*/.gitkeep

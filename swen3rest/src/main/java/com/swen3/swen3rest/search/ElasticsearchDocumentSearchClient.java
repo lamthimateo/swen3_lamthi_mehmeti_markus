@@ -41,32 +41,53 @@ public class ElasticsearchDocumentSearchClient implements DocumentSearchClient {
                 "_source", false,   // only the ids are needed; the documents themselves come from the database
                 "query", Map.of("multi_match", Map.of(
                         "query", query,
-                        "fields", List.of("content", "filename"))));
+                        "fields", List.of("content", "filename"),
+                        // fuzzy search: "helo" and "Wrold" still find "Hello World"; AUTO allows 0, 1 or 2 typos
+                        // depending on the length of the word, so short words stay exact
+                        "fuzziness", "AUTO")));
 
+        HttpResponse<String> response = post("/" + properties.index() + "/_search", body);
+        if (response.statusCode() == 404) {
+            log.debug("Search index '{}' does not exist yet, nothing has been indexed", properties.index());
+            return List.of();
+        }
+        requireSuccess(response);
+        return readIds(response.body());
+    }
+
+    @Override
+    public void updateFilename(Long documentId, String filename) {
+        HttpResponse<String> response = post("/" + properties.index() + "/_update/" + documentId,
+                Map.of("doc", Map.of("filename", filename)));
+        if (response.statusCode() == 404) {
+            log.debug("Document {} is not in the search index (yet), filename not updated there", documentId);
+            return;
+        }
+        requireSuccess(response);
+    }
+
+    private HttpResponse<String> post(String path, Object body) {
         String base = properties.url().endsWith("/")
                 ? properties.url().substring(0, properties.url().length() - 1)
                 : properties.url();
-        HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/" + properties.index() + "/_search"))
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + path))
                 .timeout(Duration.ofSeconds(10))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)))
                 .build();
-
         try {
-            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 404) {
-                log.debug("Search index '{}' does not exist yet, nothing has been indexed", properties.index());
-                return List.of();
-            }
-            if (response.statusCode() / 100 != 2) {
-                throw new SearchUnavailableException("Elasticsearch answered " + response.statusCode());
-            }
-            return readIds(response.body());
+            return http.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (IOException e) {
             throw new SearchUnavailableException("could not reach Elasticsearch at " + properties.url(), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new SearchUnavailableException("search was interrupted", e);
+            throw new SearchUnavailableException("request to Elasticsearch was interrupted", e);
+        }
+    }
+
+    private static void requireSuccess(HttpResponse<String> response) {
+        if (response.statusCode() / 100 != 2) {
+            throw new SearchUnavailableException("Elasticsearch answered " + response.statusCode());
         }
     }
 

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Format of the access-log files that external systems drop into the batch input folder.
+  One file = one <accessLog> from one source system, with any number of <entry> elements.
+  Validated by batch-service before anything is written to the database.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns="urn:swen3:access-log:1"
+           targetNamespace="urn:swen3:access-log:1"
+           elementFormDefault="qualified">
+
+  <xs:element name="accessLog">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="entry" type="entryType" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+      <!-- name of the system that wrote the file, e.g. "web-portal" -->
+      <xs:attribute name="source" type="nonEmptyShortString" use="required"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:complexType name="entryType">
+    <!-- fixed order, so a file that was written by a different tool is rejected, not guessed at -->
+    <xs:sequence>
+      <!-- id of the document in the document management system; absent for actions without a document (SEARCH) -->
+      <xs:element name="documentId" type="positiveId" minOccurs="0"/>
+      <xs:element name="user" type="nonEmptyShortString"/>
+      <xs:element name="action" type="actionType"/>
+      <xs:element name="timestamp" type="timestampWithZone"/>
+      <xs:element name="clientIp" type="ipString" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:simpleType name="actionType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="VIEW"/>
+      <xs:enumeration value="DOWNLOAD"/>
+      <xs:enumeration value="UPLOAD"/>
+      <xs:enumeration value="DELETE"/>
+      <xs:enumeration value="SEARCH"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="positiveId">
+    <xs:restriction base="xs:long">
+      <xs:minInclusive value="1"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- an ISO date-time that must carry a zone ("Z" or "+01:00"), so every entry names one exact moment -->
+  <xs:simpleType name="timestampWithZone">
+    <xs:restriction base="xs:dateTime">
+      <xs:pattern value=".+(Z|[+\-][0-9]{2}:[0-9]{2})"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="nonEmptyShortString">
+    <xs:restriction base="xs:string">
+      <xs:minLength value="1"/>
+      <xs:maxLength value="100"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="ipString">
+    <xs:restriction base="xs:string">
+      <xs:minLength value="1"/>
+      <xs:maxLength value="45"/>
+    </xs:restriction>
+  </xs:simpleType>
+</xs:schema>

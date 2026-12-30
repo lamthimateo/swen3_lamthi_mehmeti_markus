@@ -1,0 +1,9 @@
+# Override for the integration tests (see README, "Integration test"):
+#   docker compose -f docker-compose.yml -f docker-compose.it.yml up -d --build
+# The batch service then looks at its input folder every 5 seconds instead of once a day at 01:00,
+# so the test does not have to wait until the next night.
+services:
+  batch-service:
+    environment:
+      APP_BATCH_CRON: "*/5 * * * * *"
+      APP_BATCH_MIN_FILE_AGE: 1s
