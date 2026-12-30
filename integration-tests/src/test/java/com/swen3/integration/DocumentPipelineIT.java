@@ -58,16 +58,33 @@ class DocumentPipelineIT {
                 assertThat((String) summarised.get("summary")).isNotBlank();
             }
 
-            // 5. the document is listed with the other documents
+            // 5. fuzzy search: a typo in the search term still finds the document
+            assertThat(api.search("Helo").list())
+                    .as("fuzzy search for 'Helo'")
+                    .anyMatch(hit -> ((Number) hit.get("id")).longValue() == id);
+
+            // 6. rename: the new name is returned and stored
+            String renamed = "Renamed-" + filename;
+            ApiClient.Reply renameReply = api.rename(id, renamed);
+            assertThat(renameReply.status()).as("rename response: %s", renameReply.raw()).isEqualTo(200);
+            assertThat(renameReply.object().get("filename")).isEqualTo(renamed);
+            assertThat(api.get("/api/documents/" + id).object().get("filename")).isEqualTo(renamed);
+
+            // 7. the document is listed with the other documents
             assertThat(api.get("/api/documents?size=100&sort=id,desc").raw()).contains("\"id\":" + id);
         } finally {
-            // 6. delete: the document disappears from the API and from the search
+            // 8. delete: the document disappears from the API and from the search
             assertThat(api.delete(id).status()).isEqualTo(204);
         }
         assertThat(api.get("/api/documents/" + id).status()).isEqualTo(404);
         Set<Long> hitsAfterDelete = new java.util.HashSet<>();
         api.search("Hello").list().forEach(hit -> hitsAfterDelete.add(((Number) hit.get("id")).longValue()));
         assertThat(hitsAfterDelete).doesNotContain(id);
+    }
+
+    @Test
+    void renameWithBlankNameIsRejected() {
+        assertThat(api.rename(1, "   ").status()).isEqualTo(400);
     }
 
     @Test

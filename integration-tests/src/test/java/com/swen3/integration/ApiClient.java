@@ -54,6 +54,14 @@ final class ApiClient {
         return get("/api/documents/search?q=" + URLEncoder.encode(term, StandardCharsets.UTF_8));
     }
 
+    Reply rename(long id, String filename) {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(Env.API + "/api/documents/" + id))
+                .header("Content-Type", "application/json")
+                .PUT(BodyPublishers.ofString("{\"filename\":\"" + filename + "\"}"))
+                .build();
+        return send(request);
+    }
+
     Reply delete(long id) {
         return send(HttpRequest.newBuilder(URI.create(Env.API + "/api/documents/" + id)).DELETE().build());
     }
