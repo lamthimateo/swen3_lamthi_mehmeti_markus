@@ -2,6 +2,7 @@ package com.swen3.swen3rest.service;
 
 import com.swen3.swen3rest.dto.DocumentDto;
 import com.swen3.swen3rest.dto.PageResponse;
+import com.swen3.swen3rest.dto.UpdateDocumentRequest;
 import com.swen3.swen3rest.service.exception.InvalidRequestException;
 import com.swen3.swen3rest.service.exception.NotFoundException;
 import org.springframework.data.domain.Pageable;
@@ -36,6 +37,14 @@ public interface DocumentService {
 
     /** @throws NotFoundException if there is no document with this id */
     DocumentDto findById(Long id);
+
+    /**
+     * Changes the metadata of a document (currently its filename). The stored file keeps its key; only the name
+     * shown to users and used by the search changes.
+     *
+     * @throws NotFoundException if there is no document with this id
+     */
+    DocumentDto update(Long id, UpdateDocumentRequest request);
 
     /** Deletes the document with its label links and its stored file. @throws NotFoundException if it does not exist */
     void delete(Long id);

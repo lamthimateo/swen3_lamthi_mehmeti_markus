@@ -2,6 +2,7 @@ package com.swen3.swen3rest.controller;
 
 import com.swen3.swen3rest.dto.DocumentDto;
 import com.swen3.swen3rest.dto.PageResponse;
+import com.swen3.swen3rest.dto.UpdateDocumentRequest;
 import com.swen3.swen3rest.entity.ProcessingStatus;
 import com.swen3.swen3rest.search.SearchUnavailableException;
 import com.swen3.swen3rest.service.DocumentService;
@@ -39,6 +40,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -234,6 +236,57 @@ class DocumentControllerTest {
                 .andExpect(jsonPath("$.title").value("Not Found"))
                 .andExpect(jsonPath("$.detail").value("document 99 not found"))
                 .andExpect(jsonPath("$.instance").value("/api/documents/99"));
+    }
+
+    @Test
+    void updateReturns200WithTheChangedDocument() throws Exception {
+        DocumentDto renamed = new DocumentDto(7L, "renamed.pdf", INVOICE.uploadDate(), null, null, null, ProcessingStatus.UPLOADED);
+        when(documentService.update(eq(7L), any(UpdateDocumentRequest.class))).thenReturn(renamed);
+
+        mockMvc.perform(put("/api/documents/7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"filename\":\"  renamed.pdf \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.filename").value("renamed.pdf"));
+
+        ArgumentCaptor<UpdateDocumentRequest> request = ArgumentCaptor.forClass(UpdateDocumentRequest.class);
+        verify(documentService).update(eq(7L), request.capture());
+        assertThat(request.getValue().filename()).isEqualTo("renamed.pdf");   // trimmed
+    }
+
+    @Test
+    void updateWithBlankFilenameReturns400() throws Exception {
+        mockMvc.perform(put("/api/documents/7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"filename\":\"   \"}"))
+                .andExpect(status().isBadRequest());
+
+        verify(documentService, never()).update(anyLong(), any());
+    }
+
+    @Test
+    void updateWithTooLongFilenameReturns400() throws Exception {
+        mockMvc.perform(put("/api/documents/7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"filename\":\"" + "a".repeat(256) + "\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void updateWithoutBodyReturns400() throws Exception {
+        mockMvc.perform(put("/api/documents/7").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void updateMissingDocumentReturns404() throws Exception {
+        when(documentService.update(eq(99L), any(UpdateDocumentRequest.class)))
+                .thenThrow(new NotFoundException("document 99 not found"));
+
+        mockMvc.perform(put("/api/documents/99")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"filename\":\"x.pdf\"}"))
+                .andExpect(status().isNotFound());
     }
 
     @Test

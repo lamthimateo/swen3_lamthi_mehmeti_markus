@@ -2,7 +2,7 @@ package com.swen3.swen3rest.search;
 
 import java.util.List;
 
-/** Full-text search over the OCR results the worker has indexed. */
+/** Fuzzy full-text search over the OCR results the worker has indexed. */
 public interface DocumentSearchClient {
 
     /**
@@ -10,4 +10,12 @@ public interface DocumentSearchClient {
      * @throws SearchUnavailableException if the search index could not be reached
      */
     List<Long> findDocumentIds(String query, int limit);
+
+    /**
+     * Changes the filename of an already indexed document, so a search for the new name finds it.
+     * Does nothing if the document is not indexed (yet).
+     *
+     * @throws SearchUnavailableException if the search index could not be reached
+     */
+    void updateFilename(Long documentId, String filename);
 }

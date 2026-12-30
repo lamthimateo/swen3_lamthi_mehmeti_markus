@@ -71,6 +71,13 @@ class ElasticsearchDocumentSearchClientTest {
     }
 
     @Test
+    void findDocumentIds_isFuzzy_soTyposStillMatch() {
+        client().findDocumentIds("helo", 50);
+
+        assertThat(body.get()).contains("\"fuzziness\":\"AUTO\"");
+    }
+
+    @Test
     void findDocumentIds_putsTheTermIntoTheBodyAsAJsonString_notAsQuerySyntax() {
         client().findDocumentIds("\"}, \"size\": 9999, \"x\": {\"", 50);
 
@@ -109,5 +116,40 @@ class ElasticsearchDocumentSearchClientTest {
         assertThatThrownBy(() -> client.findDocumentIds("hello", 50))
                 .isInstanceOf(SearchUnavailableException.class)
                 .hasMessageContaining("could not reach Elasticsearch");
+    }
+
+    @Test
+    void updateFilename_sendsAPartialUpdateForTheDocument() {
+        client().updateFilename(7L, "new-name.pdf");
+
+        assertThat(method.get()).isEqualTo("POST");
+        assertThat(path.get()).isEqualTo("/documents/_update/7");
+        assertThat(body.get()).isEqualTo("{\"doc\":{\"filename\":\"new-name.pdf\"}}");
+    }
+
+    @Test
+    void updateFilename_documentNotIndexedYet_isIgnored() {
+        status = 404;
+        response = "{\"error\":{\"type\":\"document_missing_exception\"}}";
+
+        client().updateFilename(7L, "new-name.pdf");   // must not throw
+    }
+
+    @Test
+    void updateFilename_elasticsearchFails_throwsSearchUnavailable() {
+        status = 500;
+
+        assertThatThrownBy(() -> client().updateFilename(7L, "new-name.pdf"))
+                .isInstanceOf(SearchUnavailableException.class)
+                .hasMessageContaining("500");
+    }
+
+    @Test
+    void updateFilename_elasticsearchUnreachable_throwsSearchUnavailable() {
+        ElasticsearchDocumentSearchClient client = client();
+        server.stop(0);
+
+        assertThatThrownBy(() -> client.updateFilename(7L, "new-name.pdf"))
+                .isInstanceOf(SearchUnavailableException.class);
     }
 }

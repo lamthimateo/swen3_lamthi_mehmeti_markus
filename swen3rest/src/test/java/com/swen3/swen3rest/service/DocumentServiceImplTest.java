@@ -2,6 +2,7 @@ package com.swen3.swen3rest.service;
 
 import com.swen3.swen3rest.dto.DocumentDto;
 import com.swen3.swen3rest.dto.PageResponse;
+import com.swen3.swen3rest.dto.UpdateDocumentRequest;
 import com.swen3.swen3rest.entity.Document;
 import com.swen3.swen3rest.entity.ProcessingStatus;
 import com.swen3.swen3rest.mapper.DocumentMapperImpl;
@@ -181,6 +182,38 @@ class DocumentServiceImplTest {
         assertThatThrownBy(() -> documentService.findById(99L))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("document 99 not found");
+    }
+
+    @Test
+    void updateChangesTheFilenameAndTellsTheSearchIndex() {
+        Document stored = document(1L, "old.pdf");
+        when(documentRepository.findById(1L)).thenReturn(Optional.of(stored));
+
+        DocumentDto result = documentService.update(1L, new UpdateDocumentRequest("new.pdf"));
+
+        assertThat(result.filename()).isEqualTo("new.pdf");
+        assertThat(stored.getFilename()).isEqualTo("new.pdf");
+        verify(searchClient).updateFilename(1L, "new.pdf");
+    }
+
+    @Test
+    void updateStillSucceedsWhenTheSearchIndexIsDown(CapturedOutput output) {
+        when(documentRepository.findById(1L)).thenReturn(Optional.of(document(1L, "old.pdf")));
+        doThrow(new SearchUnavailableException("down")).when(searchClient).updateFilename(1L, "new.pdf");
+
+        DocumentDto result = documentService.update(1L, new UpdateDocumentRequest("new.pdf"));
+
+        assertThat(result.filename()).isEqualTo("new.pdf");
+        assertThat(output).contains("search index could not be updated");
+    }
+
+    @Test
+    void updateMissingDocumentThrowsAndTouchesNothing() {
+        when(documentRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> documentService.update(99L, new UpdateDocumentRequest("new.pdf")))
+                .isInstanceOf(NotFoundException.class);
+        verifyNoInteractions(searchClient);
     }
 
     @Test
