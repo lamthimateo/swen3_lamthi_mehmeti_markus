@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Deliberately invalid: "PRINT" is not an allowed action and the second timestamp has no time zone.
+     The batch service must move this file to the error folder and import nothing from it. -->
+<accessLog xmlns="urn:swen3:access-log:1" source="web-portal">
+  <entry>
+    <documentId>1</documentId>
+    <user>alice</user>
+    <action>PRINT</action>
+    <timestamp>2026-12-29T08:01:40Z</timestamp>
+  </entry>
+  <entry>
+    <documentId>2</documentId>
+    <user>bob</user>
+    <action>VIEW</action>
+    <timestamp>2026-12-29T09:15:03</timestamp>
+  </entry>
+</accessLog>

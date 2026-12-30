@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sample access log of the smartphone app for 2026-12-29. Format: ../src/main/resources/access-log.xsd -->
+<accessLog xmlns="urn:swen3:access-log:1" source="mobile-app">
+  <entry>
+    <user>dave</user>
+    <action>SEARCH</action>
+    <timestamp>2026-12-29T06:12:44Z</timestamp>
+    <clientIp>192.168.1.50</clientIp>
+  </entry>
+  <entry>
+    <documentId>1</documentId>
+    <user>dave</user>
+    <action>VIEW</action>
+    <timestamp>2026-12-29T06:13:02Z</timestamp>
+    <clientIp>192.168.1.50</clientIp>
+  </entry>
+  <entry>
+    <documentId>4</documentId>
+    <user>erin</user>
+    <action>UPLOAD</action>
+    <timestamp>2026-12-29T18:20:31Z</timestamp>
+    <clientIp>192.168.1.77</clientIp>
+  </entry>
+</accessLog>
