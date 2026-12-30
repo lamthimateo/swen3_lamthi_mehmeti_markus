@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: batch-service
+  main:
+    keep-alive: true          # no web server here; the scheduler keeps the JVM alive, this makes it explicit
+  datasource:
+    url: jdbc:postgresql://localhost:5433/swen3db
+    username: postgres
+    password: postgres
+  jpa:
+    hibernate:
+      ddl-auto: update        # same approach as swen3rest; creates batch_imports and access_log_entries
+
+app:
+  batch:
+    # Spring cron: second minute hour day-of-month month day-of-week; "-" disables the schedule
+    cron: "0 0 1 * * *"       # every day at 01:00
+    zone: Europe/Vienna       # time zone the cron expression is evaluated in
+    input-dir: ./batch-data/input
+    archive-dir: ./batch-data/archive   # successfully processed files are moved here ...
+    error-dir: ./batch-data/error       # ... files that are not valid access logs are moved here
+    file-pattern: "access-log-*.xml"    # glob, only matching files in input-dir are processed
+    delete-processed: false             # true: delete processed files instead of archiving them
+    min-file-age: 5s                    # ignore files modified more recently (still being copied)
+    run-on-startup: false               # true: also run once as soon as the service has started
+
+logging:
+  level:
+    com.swen3: INFO
