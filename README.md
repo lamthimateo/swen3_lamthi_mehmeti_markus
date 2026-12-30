@@ -76,12 +76,28 @@ Stop everything with `docker compose down` (add `-v` to delete the stored data a
 | `POST /api/documents` | Upload a file (multipart field `file`, up to 50 MB). `201` with a `Location` header. |
 | `GET /api/documents?page=&size=&sort=` | Paginated list (default 20, maximum 100), sortable by `id`, `filename`, `uploadDate`. |
 | `GET /api/documents/{id}` | One document. |
-| `GET /api/documents/search?q=` | Full-text search, best match first. |
+| `GET /api/documents/search?q=` | Fuzzy full-text search (tolerates typos), best match first. |
+| `PUT /api/documents/{id}` | Rename a document (JSON body `{"filename": "..."}`, 1 to 255 characters); the search index is updated too. |
 | `DELETE /api/documents/{id}` | Delete the document, its label links and its file. |
 | `GET /api/labels`, `POST /api/labels?name=` | List and create labels. |
 | `GET/POST /api/documents/{id}/labels`, `DELETE /api/documents/{id}/labels/{labelId}` | Labels of a document. |
 
 Errors are returned as RFC 9457 problem details (`type`, `title`, `status`, `detail`, `instance`): `400` invalid request, `404` not found, `409` conflict, `503` when MinIO or Elasticsearch is unreachable.
+
+## Additional use case: tagging documents with labels
+
+Besides the required use cases, users can **tag documents with labels** and rank the labels per document. This adds two entities next to `Document`: `Label` (unique name) and `DocumentLabel`, the many-to-many link between a document and a label. The link carries a **weight** (relevance, default 1.0), so the labels of a document are ordered by importance and the same field can later hold a confidence score of an automatic classification.
+
+| Layer | What exists |
+| --- | --- |
+| Database | tables `labels` and `document_labels` (unique pair of document and label, foreign keys to both) |
+| Data access | `LabelRepository`, `DocumentLabelRepository` (Spring Data JPA) |
+| Business logic | `LabelService`, `DocumentLabelService`: name rules, duplicate and not-found handling, labels removed together with their document |
+| API | `GET/POST /api/labels`, `GET/POST /api/documents/{id}/labels`, `DELETE /api/documents/{id}/labels/{labelId}` |
+| Web UI | document detail page: create a label, attach it with a weight, remove it; input validation in the browser and on the server |
+| Mobile | the labels are shown on the document screen |
+
+A second, independent addition is the access-log import described in the next section; it adds the entities `BatchImport` and `AccessLogEntry`.
 
 ## Batch service: daily access-log import
 
@@ -201,9 +217,11 @@ Run the tests of one service with `./mvnw verify` inside `swen3rest`, `ocr-worke
 
 The unit tests of all services need no Docker; only `integration-tests` needs the running stack.
 
+**Coverage.** Every Maven module uses JaCoCo. `./mvnw verify` writes an HTML report to `target/site/jacoco/index.html`. In CI each module prints its instruction coverage into the job summary and uploads the report as an artifact (`coverage-<module>`), so the numbers for the code review can be read from the latest run.
+
 ## Development workflow
 
-Work happens on feature branches that reach `main` through pull requests. Tasks are tracked in a [Notion workspace](https://app.notion.com/p/SWEN-3-Project-3db95a51409480b4a2b5f74d70324ced?source=copy_link) with a sprint tracker and a checklist per sprint.
+Work happens on `feature/...` and `chore/...` branches that reach `main` through pull requests (there is no separate `develop` branch). GitHub Actions must pass on every pull request. Tasks are tracked in a [Notion workspace](https://app.notion.com/p/SWEN-3-Project-3db95a51409480b4a2b5f74d70324ced?source=copy_link) with a sprint tracker and a checklist per sprint.
 
 ## Lessons learned
 
@@ -228,7 +246,8 @@ Takeaways:
 - The job is published before the database transaction commits; the usual fix (publish after commit, or an outbox) is not implemented.
 - A message that keeps failing is dropped after three attempts; there is no dead-letter queue yet.
 - Entries of deleted documents stay in the search index; they are filtered out when searching.
-- Search matches whole words of the text and the filename (no fuzzy matching, no highlighting).
+- Search is fuzzy (Elasticsearch `fuzziness: AUTO`, up to two typos depending on the word length) but has no highlighting.
+- A document renamed before its OCR step has finished gets its original filename back in the search index when it is indexed; the database keeps the new name, which is what the API shows.
 - The batch service reads one file completely into memory and stores it in one transaction; very large files (millions of entries) would need chunking.
 - Files count as duplicates by content, so a corrected file with one changed byte is imported again as a new file.
 - Access-log entries refer to document ids without a foreign key, so they stay when a document is deleted.

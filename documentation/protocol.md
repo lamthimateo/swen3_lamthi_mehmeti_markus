@@ -48,7 +48,9 @@ Open point: the job is published before the transaction commits. If RabbitMQ is 
 
 Upload flow: `DocumentController.upload` validates the file with the custom `@NotEmptyFile` constraint, calls `DocumentService.upload`, which saves the `Document`, publishes an `OcrJobMessage` and returns a `DocumentDto`; the controller answers `201 Created` with a `Location` header. The service saves the row (the id is needed for the file name), stores the file in MinIO under `<documentId>/<filename>` in the bucket `documents` (created on first use) and queues the OCR job; if storing or queueing fails, the row is rolled back and a stored file is removed again. Deleting a document also removes its file.
 
-Search: `GET /api/documents/search?q=term` asks Elasticsearch (`multi_match` over the OCR text and the filename), then loads the matching rows from the database. Hits whose document was deleted since are dropped, so the database stays the source of truth. A blank term returns 400.
+Search: `GET /api/documents/search?q=term` asks Elasticsearch (`multi_match` over the OCR text and the filename, with `fuzziness: AUTO` so typos still match), then loads the matching rows from the database. Hits whose document was deleted since are dropped, so the database stays the source of truth. A blank term returns 400.
+
+Update: `PUT /api/documents/{id}` with `{"filename": ...}` renames a document. The request record validates the name (not blank, at most 255 characters), the service changes the row and then updates the filename in the search index; if Elasticsearch is down the rename still succeeds and a warning is logged, because the database is the source of truth. The file in MinIO keeps its key.
 
 Errors: services throw `NotFoundException`, `ConflictException` and `InvalidRequestException`; an unreachable MinIO or Elasticsearch becomes `503 Service Unavailable` without internal details; one `@RestControllerAdvice` (`ApiExceptionHandler`) maps them and validation failures to 404, 409 and 400 as RFC 9457 problem details and logs every error response in one place.
 
@@ -106,6 +108,7 @@ Messaging tests, and what is still planned:
 - Covered: `OcrJobPublisherTest` checks the queue name and payload sent to `RabbitTemplate`, and that a failure is logged and rethrown when the broker is unreachable. No broker is needed.
 - Covered: upload cases: a saved upload publishes one job, and an empty file returns 400 and publishes nothing.
 - Covered: `OcrMessageListenerTest`, `IndexMessageListenerTest`, `TesseractOcrEngineTest`, `ElasticsearchDocumentIndexerTest` and `MinioDocumentStorageTest` in `ocr-worker`: the happy path, permanent failures rejected without requeue, temporary failures propagated for retry, cleanup of temporary files, page order, JSON escaping. Ghostscript and Tesseract are replaced by a fake `CommandRunner`, Elasticsearch by a local HTTP server, MinIO by a mock.
+- Coverage: JaCoCo runs in every module; CI prints the instruction coverage per module and keeps the HTML reports as artifacts.
 - Covered: `AccessLogParserTest`, `FileArchiverTest`, `BatchJobTest`, `BatchJobFailureTest` and `AccessLogRepositoryTest` in `batch-service`: valid and invalid XML (wrong action, missing time zone, wrong namespace, truncated file, external entity), archive, error and duplicate handling, skipping of files that were just modified, deletion mode, and database failures. They use temporary folders and in-memory H2.
 - Covered: `integration-tests` runs against the real stack (`docker compose -f docker-compose.yml -f docker-compose.it.yml up -d --build --wait`, then `./mvnw verify` in `integration-tests`). `DocumentPipelineIT` uploads `HelloWorld.pdf`, waits for OCR and search, and deletes it; `BatchImportIT` drops XML files into the batch folder and checks the database and the archive and error folders. The override file only makes the batch service check its folder every 5 seconds. The test polls with a timeout instead of sleeping a fixed time.
 
@@ -115,12 +118,12 @@ Manual end-to-end check: upload a file in the UI, then read `docker logs swen3-o
 
 Work happens on branches and reaches `main` through pull requests. The repository history shows this, for example pull request #3 merging `chore/cleanup-duplicates`, and feature work is done on separate branches.
 
-| Area           | Current state                                                                                                                  | To complete                                                                                              |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| GitFlow        | `main` plus feature and chore branches, merged by pull request                                                                 | Name the branch types the team uses (`feature/`, `chore/`, `fix/`) and whether a `develop` branch exists |
-| Issue tracking | Notion workspace with a sprint tracker, a task breakdown per person and a checklist per sprint                                 | Keep the sprint tracker statuses current and link the Notion page                                        |
-| CI/CD          | GitHub Actions runs on pull requests and pushes: tests for both Maven services, UI lint and build, then the Docker image build | Add a status badge to the README and require the checks on `main`                                        |
-| Linting        | ESLint runs in the pipeline                                                                                                    | Fix the two missing-dependency warnings in the React hooks                                               |
+| Area           | State                                                                                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GitFlow        | `main` plus `feature/...` and `chore/...` branches (for example `feature/sprint4`, `feature/genai-pipeline`, `feature/mobile-app`), merged by pull request; no `develop` branch |
+| Issue tracking | Notion workspace with a sprint tracker, a task breakdown per person and a checklist per sprint                                                                |
+| CI/CD          | GitHub Actions on every push and pull request: tests and coverage of all four Maven services, UI lint and build, Docker image build, then the integration tests against the whole stack. Status badge in the README |
+| Linting        | ESLint runs in the pipeline; five `react-hooks` warnings in the UI are known and do not fail the build                                                         |
 
 Commit messages are short and imperative, for example "Remove duplicate CSS, config and unused files".
 
@@ -159,4 +162,6 @@ docker compose up --build
 - RabbitMQ management UI: http://localhost:15672 (guest / guest)
 - Worker output: `docker logs swen3-ocr-worker`
 
-Links still to add: issue board, CI run, architecture diagram source.
+CI runs: [GitHub Actions](https://github.com/lamthimateo/swen3_lamthi_mehmeti_markus/actions)
+
+Architecture diagram: `documentation/architecture-diagram.png` (generated by `documentation/architecture-diagram.py`).
