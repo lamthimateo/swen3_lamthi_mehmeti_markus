@@ -12,6 +12,9 @@ The system lets users upload documents, browse them in a paginated list, label t
 | Message broker       | RabbitMQ 4                                                           |
 | Background worker    | Spring Boot (AMQP listeners), Ghostscript + Tesseract                |
 | File storage, search | MinIO (original PDFs), Elasticsearch (OCR text)                      |
+| Summaries            | `genai-worker` calls Google Gemini; `swen3rest` stores the summary    |
+| Batch processing     | `batch-service` (Spring scheduling, XML validated with an XSD)        |
+| Integration test     | `integration-tests` (JUnit 5, Failsafe) against the running stack      |
 | Deployment           | Docker Compose                                                       |
 
 On upload, the API stores the file in MinIO, saves the document row and publishes a job message to RabbitMQ in one transaction; the worker consumes the message asynchronously. The search endpoint reads the text index the worker fills. The `docker-compose.yml` starts every service together.
@@ -60,6 +63,16 @@ The service layer, the exception handler and the OCR job publisher write log mes
 
 A failing message is retried three times with a growing delay, then rejected without requeue and dropped with an error log. Missing files and OCR errors are rejected at once because retrying cannot fix them. Its Jackson dependency is explicit because the AMQP starter does not bring one.
 
+**batch-service** has no web server. `BatchJob` runs on a cron schedule (default every day at 01:00 in `Europe/Vienna`, set with `app.batch.cron`), lists the files matching `app.batch.file-pattern` in the input folder and processes each one: `AccessLogParser` validates it against `access-log.xsd` (using a parser with DTDs and external entities switched off, because the files come from other systems) and reads it with StAX; `AccessLogImportService` stores a `BatchImport` row and its `AccessLogEntry` rows in one transaction; `FileArchiver` then moves the file to the archive folder (or deletes it). Invalid files are moved to the error folder. A SHA-256 checksum with a unique constraint makes the import idempotent, so the same content is never stored twice, also when two instances race. A database failure leaves the file in the input folder for the next run. Files younger than `app.batch.min-file-age` are skipped because they may still be written.
+
+| Decision | Why | Trade-off |
+| --- | --- | --- |
+| Separate module and container | A batch job has its own schedule and failure modes and should not run inside the REST API | One more image to build |
+| XSD validation before import | Bad data from outside never reaches the database; errors name the offending value | Format changes need a schema change |
+| One transaction per file | A file is imported completely or not at all | Very large files are held in memory |
+| Checksum instead of file name for duplicates | Re-sent or renamed files are recognised | A corrected file with a single changed byte is imported again |
+| `documentId` is a plain number, no foreign key | The log may mention documents that were deleted since | No referential integrity |
+
 **Infrastructure** in `docker-compose.yml`:
 
 | Service       | Port        | Role                               |
@@ -68,6 +81,7 @@ A failing message is retried three times with a growing delay, then rejected wit
 | rabbitmq      | 5672, 15672 | Queue; management UI on 15672      |
 | minio         | 9000, 9001  | Object storage for the PDFs        |
 | elasticsearch | 9200        | Full-text index of the OCR text    |
+| batch-service | none        | Works on `./batch-data` (input, archive, error), writes to PostgreSQL |
 
 The `swen3rest` and `ocr-worker` containers wait for RabbitMQ's healthcheck before starting; `swen3rest` also waits for PostgreSQL and starts after MinIO, and `ocr-worker` waits for Elasticsearch. The worker image installs Ghostscript and Tesseract (English and German language packs).
 
@@ -92,7 +106,8 @@ Messaging tests, and what is still planned:
 - Covered: `OcrJobPublisherTest` checks the queue name and payload sent to `RabbitTemplate`, and that a failure is logged and rethrown when the broker is unreachable. No broker is needed.
 - Covered: upload cases: a saved upload publishes one job, and an empty file returns 400 and publishes nothing.
 - Covered: `OcrMessageListenerTest`, `IndexMessageListenerTest`, `TesseractOcrEngineTest`, `ElasticsearchDocumentIndexerTest` and `MinioDocumentStorageTest` in `ocr-worker`: the happy path, permanent failures rejected without requeue, temporary failures propagated for retry, cleanup of temporary files, page order, JSON escaping. Ghostscript and Tesseract are replaced by a fake `CommandRunner`, Elasticsearch by a local HTTP server, MinIO by a mock.
-- Planned: an end-to-end test of upload to queue to worker, for example with Testcontainers.
+- Covered: `AccessLogParserTest`, `FileArchiverTest`, `BatchJobTest`, `BatchJobFailureTest` and `AccessLogRepositoryTest` in `batch-service`: valid and invalid XML (wrong action, missing time zone, wrong namespace, truncated file, external entity), archive, error and duplicate handling, skipping of files that were just modified, deletion mode, and database failures. They use temporary folders and in-memory H2.
+- Covered: `integration-tests` runs against the real stack (`docker compose -f docker-compose.yml -f docker-compose.it.yml up -d --build --wait`, then `./mvnw verify` in `integration-tests`). `DocumentPipelineIT` uploads `HelloWorld.pdf`, waits for OCR and search, and deletes it; `BatchImportIT` drops XML files into the batch folder and checks the database and the archive and error folders. The override file only makes the batch service check its folder every 5 seconds. The test polls with a timeout instead of sleeping a fixed time.
 
 Manual end-to-end check: upload a file in the UI, then read `docker logs swen3-ocr-worker` for the line `Received OCR job: documentId=…`.
 
